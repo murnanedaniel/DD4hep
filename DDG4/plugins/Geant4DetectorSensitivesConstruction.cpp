@@ -15,6 +15,13 @@
 // Framework include files
 #include <DDG4/Geant4DetectorConstruction.h>
 
+// C/C++ include files
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
 /// Namespace for the AIDA detector description toolkit
 namespace dd4hep {
 
@@ -84,7 +91,20 @@ void Geant4DetectorSensitivesConstruction::constructSensitives(Geant4DetectorCon
   const Geant4Kernel& kernel = context()->kernel();
   const auto&         types  = kernel.sensitiveDetectorTypes();
   const std::string&  dflt   = kernel.defaultSensitiveDetectorType();
-  for( const auto& iv : p->sensitives )  {
+  // Geant4GeometryInfo::sensitives is ordered by the address of the SensitiveDetector objects.
+  // Create the Geant4 sensitive detectors in the order of their names instead, so that the
+  // order, and with it the order of the hits of detectors that share a collection, does not
+  // depend on where the heap placed the objects. Every entry is kept; entries with the same
+  // name stay in the order of the map.
+  typedef std::map<SensitiveDetector, std::set<const TGeoVolume*> >::value_type entry_t;
+  std::vector<const entry_t*> ordered;
+  for( const auto& entry : p->sensitives )
+    ordered.push_back(&entry);
+  std::stable_sort(ordered.begin(), ordered.end(), [](const entry_t* a, const entry_t* b)  {
+      return std::string(a->first.name()) < std::string(b->first.name());
+    });
+  for( const entry_t* entry : ordered )  {
+    const entry_t& iv = *entry;
     SensitiveDetector sd = iv.first;
     std::string nam  = sd.name();
     auto        iter = types.find(nam);
