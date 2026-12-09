@@ -112,8 +112,13 @@ namespace dd4hep {
       
       /** Access to the CLHEP random number engine. For further doc see CLHEP/Random/RandomEngine.h  */
 
-      /// CLHEP random number engine (valid after initialization only)
-      CLHEP::HepRandomEngine* engine()      {  return m_engine;   }
+      /// CLHEP random number engine of the calling thread (valid after initialization only)
+      /** For the main instance this is the engine Geant4 uses in the calling thread: in
+       *  multi-threaded mode every worker thread has its own engine, and draws made by
+       *  generator actions on a worker must come from it, not from the master's engine.
+       *  Other instances return their own engine.
+       */
+      CLHEP::HepRandomEngine* engine();
       
       /// Should initialise the status of the algorithm according to seed.
       virtual void setSeed(long seed);

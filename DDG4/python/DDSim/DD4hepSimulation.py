@@ -343,6 +343,7 @@ class DD4hepSimulation(object):
     logger.debug(f"Determined shared={shared} based on self.numberOfThreads={self.numberOfThreads}")
 
     actionList = []
+    readerList = []
 
     if self.enableGun:
       gun = DDG4.GeneratorAction(kernel, "Geant4ParticleGun/" + "Gun")
@@ -418,7 +419,15 @@ class DD4hepSimulation(object):
       gen.Sync = self.skipNEvents
       gen.Mask = index
       actionList.append(gen)
+      readerList.append(gen)
       self.__applyBoostOrSmear(kernel, actionList, index)
+
+    # With event seeding, reseed after the readers have set the event ID and before any other
+    # generator action can draw a random number.
+    seeded = self.random.addEventSeed(DDG4, kernel, readerList,
+                                      [a for a in actionList if not any(a is r for r in readerList)])
+    if seeded is not None:
+      actionList = seeded
 
     self._generationInit = None
     if actionList:
