@@ -344,6 +344,8 @@ namespace dd4hep {
       Geant4ActionSD* m_detector;
       /// The true sensitive type of the detector
       std::string m_sensitiveType;
+      /// Geant4 collection identifiers of m_collections, appended in begin() as each is registered
+      std::vector<int> m_collectionIDs;
       /// Create a new typed hit collection
       template <typename TYPE> static 
       Geant4HitCollection* _create(const std::string& det, const std::string& coll, Geant4Sensitive* sd) {

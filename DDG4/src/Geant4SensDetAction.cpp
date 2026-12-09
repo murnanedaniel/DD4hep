@@ -408,7 +408,9 @@ const std::string& Geant4SensDetActionSequence::hitCollectionName(std::size_t wh
 /// Retrieve the hits collection associated with this detector by its serial number
 Geant4HitCollection* Geant4SensDetActionSequence::collection(std::size_t which) const {
   if (which < m_collections.size()) {
-    int hc_id = m_detector->GetCollectionID(which);
+    // The identifier is looked up once per event in begin(). Asking Geant4 for it here,
+    // once per hit, builds and compares strings for every registered collection.
+    int hc_id = which < m_collectionIDs.size() ? m_collectionIDs[which] : m_detector->GetCollectionID(which);
     Geant4HitCollection* c = (Geant4HitCollection*) m_hce->GetHC(hc_id);
     if (c)
       return c;
@@ -469,11 +471,14 @@ bool Geant4SensDetActionSequence::processFastSim(const Geant4FastSimSpot* spot, 
  */
 void Geant4SensDetActionSequence::begin(G4HCofThisEvent* hce) {
   m_hce = hce;
+  // Filled as each collection is registered: before that, collection() asks Geant4 as stock does.
+  m_collectionIDs.clear();
   for (std::size_t count = 0; count < m_collections.size(); ++count) {
     const HitCollection& cr = m_collections[count];
     Geant4HitCollection* col = (*cr.second.second)(name(), cr.first, cr.second.first);
     int id = m_detector->GetCollectionID(count);
     m_hce->AddHitsCollection(id, col);
+    m_collectionIDs.push_back(id);
   }
   m_actors(&Geant4Sensitive::begin, m_hce);
   m_begin (m_hce);
