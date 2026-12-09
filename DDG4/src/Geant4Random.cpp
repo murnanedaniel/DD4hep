@@ -38,13 +38,9 @@ namespace    {
   class RNDM : public TRandom  {
     /// Reference to the generator object
     Geant4Random* m_generator;
-    /// Reference to HepRandomEngine
-    CLHEP::HepRandomEngine* m_engine;
-    
   public:
     /// Initializing constructor
     RNDM(Geant4Random* r) : TRandom(), m_generator(r)    {
-      m_engine = m_generator->engine();
     }
     /// Default destructor
     virtual ~RNDM() {      }
@@ -60,19 +56,20 @@ namespace    {
     }
     /// Single shot random number creation
     virtual Double_t Rndm()  final {
-      return m_engine->flat();
+      return m_generator->engine()->flat();
     }
     /// Single shot random number creation
     virtual Double_t Rndm(Int_t)  final  {
-      return m_engine->flat();
+      return m_generator->engine()->flat();
     }
     /// Return an array of n random numbers uniformly distributed in ]0,1].
     virtual void RndmArray(Int_t size, Float_t *array)  final  {
-      for (Int_t i=0;i<size;i++) array[i] = m_engine->flat();
+      CLHEP::HepRandomEngine* e = m_generator->engine();
+      for (Int_t i=0;i<size;i++) array[i] = e->flat();
     }
     /// Return an array of n random numbers uniformly distributed in ]0,1].
     virtual void RndmArray(Int_t size, Double_t *array)  final  {
-      m_engine->flatArray(size,array);
+      m_generator->engine()->flatArray(size,array);
     }
   };
   static Geant4Random* s_instance = 0;
@@ -110,6 +107,18 @@ Geant4Random::~Geant4Random()  {
 }
 
 /// Access the main Geant4 random generator instance. Must be created before used!
+/// CLHEP random number engine of the calling thread
+CLHEP::HepRandomEngine* Geant4Random::engine()   {
+  // Once this instance is the main one, Geant4 holds its engine as the master thread's
+  // engine, and every worker thread gets its own engine of the same type. Draws must come
+  // from the engine of the thread that makes them, or worker threads share the master's
+  // engine without synchronisation and outside the per-event seeding of their own engine.
+  if ( m_inited && s_instance == this )  {
+    return CLHEP::HepRandom::getTheEngine();
+  }
+  return m_engine;
+}
+
 Geant4Random* Geant4Random::instance(bool throw_exception)   {
   if ( !s_instance && throw_exception )  {
     dd4hep::except("Geant4Random", "No global random number generator defined!");
@@ -198,7 +207,7 @@ void Geant4Random::initialize()   {
 /// Should initialise the status of the algorithm according to seed.
 void Geant4Random::setSeed(long seed)   {
   if ( !m_inited ) initialize();
-  m_engine->setSeed(m_seed=seed,0);
+  engine()->setSeed(m_seed=seed,0);
 }
 
 /// Should initialise the status of the algorithm
@@ -209,7 +218,7 @@ void Geant4Random::setSeed(long seed)   {
 void Geant4Random::setSeeds(const long* seeds, int size)   {
   if ( !m_inited ) initialize();
   m_seed = seeds[0];
-  m_engine->setSeeds(seeds, size);
+  engine()->setSeeds(seeds, size);
 }
 
 /// Should save on a file specific to the instantiated engine in use the current status.
@@ -217,13 +226,13 @@ void Geant4Random::saveStatus( const char filename[] ) const    {
   if ( !m_inited )  {
     except("Failed to save RandomGenerator status. [Not-inited]");
   }
-  m_engine->saveStatus(filename);
+  const_cast<Geant4Random*>(this)->engine()->saveStatus(filename);
 }
 
 /// Should read from a file and restore the last saved engine configuration.
 void Geant4Random::restoreStatus( const char filename[] )    {
   if ( !m_inited ) initialize();
-  m_engine->restoreStatus(filename);
+  engine()->restoreStatus(filename);
 }
 
 /// Should dump the current engine status on the screen.
@@ -255,13 +264,13 @@ void Geant4Random::showStatus() const    {
     error("   Geant4Random instance has not engine attached!");
     return;
   }
-  m_engine->showStatus();
+  const_cast<Geant4Random*>(this)->engine()->showStatus();
 }
 
 /// Create flat distributed random numbers in the interval ]0,1]
 double Geant4Random::rndm_clhep()  {
   if ( !m_inited ) initialize();
-  return m_engine->flat();
+  return engine()->flat();
 }
 
 /// Create flat distributed random numbers in the interval ]0,1]
@@ -339,5 +348,5 @@ double Geant4Random::breit_wigner(double mean, double gamma)   {
 /// Create gamma distributed random numbers
 double Geant4Random::gamma(double k, double lambda)    {
   if ( !m_inited ) initialize();
-  return CLHEP::RandGamma::shoot(this->m_engine, k, lambda);
+  return CLHEP::RandGamma::shoot(engine(), k, lambda);
 }

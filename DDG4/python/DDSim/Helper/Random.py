@@ -50,10 +50,28 @@ class Random (ConfigHelper):
 
     self._random.initialize()
 
-    if self.seed is not None and self.enableEventSeed:
-      self._eventseed = DDG4.RunAction(kernel, 'Geant4EventSeed/EventSeeder1')
-
     # Needs to be called after initilisation
     if output <= 3:
       self._random.showStatus()
     return self._random
+
+  def addEventSeed(self, DDG4, kernel, readers, others):
+    """ order the generator actions of one kernel around the per-event reseeding
+
+    The event seed is a hash of the run seed, the run ID and the event ID. The input readers
+    set the event ID (in multi-threaded mode it is the index of the event in the input file,
+    not the ID Geant4 handed to the worker), so they run first. Every other generator action
+    (vertex smearing, boosts, guns, user plugins) may draw random numbers and runs after the
+    reseeding. Without event seeding the order is left as it was.
+
+    :param DDG4: DDG4 module
+    :param kernel: Geant4 kernel of the calling thread (the worker kernel in multi-threaded mode)
+    :param readers: input reader actions
+    :param others: all other generator actions, in their original order
+    :returns: list of generator actions in the order they must run
+    """
+    if not self.enableEventSeed:
+      return None
+    seeder = DDG4.GeneratorAction(kernel, 'Geant4EventSeed/EventSeeder1')
+    seeder.InitialSeed = int(self.seed)
+    return list(readers) + [seeder] + list(others)

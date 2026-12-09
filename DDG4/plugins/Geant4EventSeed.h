@@ -14,7 +14,7 @@
 #define DDG4_PLUGINS_GEANT4EVENTSEED_H
 
 // Framework include files
-#include <DDG4/Geant4RunAction.h>
+#include <DDG4/Geant4GeneratorAction.h>
 
 // fallthrough only exists from c++17
 #if defined __has_cpp_attribute
@@ -35,37 +35,40 @@ namespace dd4hep {
   namespace sim {
 
     /**
-     * \addtogroup Geant4RunActions
+     * \addtogroup Geant4GeneratorAction
      * @{
      * \package EventSeed
      * \brief   Set the event seed for each event
      *
-     *  This plugins allows one to skip events and still be reproducible.
-     *  We are using jenkins_hash from an intial seed, runID and eventID
+     *  This plugin allows one to skip events and still be reproducible, and makes
+     *  the random stream of an event independent of the thread that runs it.
+     *  The seed is the jenkins_hash of the initial seed, the run ID and the event ID.
      *  see http://burtleburtle.net/bob/hash/evahash.html
      *
+     *  It is a generator action and must be placed after the input readers (which set
+     *  the event ID) and before every generator action that draws random numbers
+     *  (vertex smearing, boosts, particle guns). It reseeds the engine Geant4 uses in
+     *  the calling thread, so in multi-threaded mode each worker reseeds its own engine.
+     *
      *  \author  A.Sailer
-     *  \version 1.0
+     *  \version 1.1
      *  \ingroup DD4HEP_SIMULATION
      * @}
      */
     /// Plugin class to set the event seed for each event
-    class Geant4EventSeed: public Geant4RunAction {
+    class Geant4EventSeed: public Geant4GeneratorAction {
 
     protected:
-      unsigned int m_initialSeed;
-      unsigned int m_runID;
+      /// Property: the run seed the event seeds are derived from
+      long m_initialSeed;
       std::string m_type;
-      bool m_initialised;
     public:
       /// Standard constructor with initializing arguments
       Geant4EventSeed(Geant4Context*, const std::string& );
       /// Default destructor
       virtual ~Geant4EventSeed();
-      /// begin-of-run callback
-      void begin(const G4Run*);
-      /// begin-of-event callback
-      void beginEvent(const G4Event*);
+      /// Generator callback: reseed the engine of this thread for this event
+      virtual void operator()(G4Event* event) override;
     };
 
     /*

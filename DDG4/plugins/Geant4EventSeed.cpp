@@ -18,27 +18,24 @@
 #include <DD4hep/InstanceCount.h>
 #include <DD4hep/Printout.h>
 
-#include <DDG4/Geant4EventAction.h>
-#include <DDG4/Geant4Random.h>
 #include <DDG4/Factories.h>
 
-#include <CLHEP/Random/EngineFactory.h>
+#include <CLHEP/Random/Random.h>
+#include <CLHEP/Random/RandomEngine.h>
 
 //Geant includes
-#include <G4Run.hh>
 #include <G4Event.hh>
+#include <G4Run.hh>
+#include <G4RunManager.hh>
 
 using namespace dd4hep::sim;
 
 /// Standard constructor
-Geant4EventSeed::Geant4EventSeed(Geant4Context* c, const std::string& typ) : Geant4RunAction(c, typ),
+Geant4EventSeed::Geant4EventSeed(Geant4Context* c, const std::string& typ) : Geant4GeneratorAction(c, typ),
 									     m_initialSeed(0),
-									     m_runID(0),
-									     m_type(typ),
-									     m_initialised(false)
+									     m_type(typ)
 {
-  Geant4Action::runAction().callAtBegin(this,&Geant4EventSeed::begin);
-  Geant4Action::eventAction().callAtBegin(this,&Geant4EventSeed::beginEvent);
+  declareProperty("InitialSeed", m_initialSeed);
   InstanceCount::increment(this);
 }
 
@@ -47,38 +44,29 @@ Geant4EventSeed::~Geant4EventSeed() {
   InstanceCount::decrement(this);
 }
 
-/// begin-of-run callback
-void Geant4EventSeed::begin(const G4Run* run) {
-
-  if(not m_initialised){
-    m_initialised = true;
-    m_initialSeed = Geant4Random::instance()->engine()->getSeed();
-  }
-
-  m_runID = run->GetRunID();
-
-  dd4hep::printout( dd4hep::INFO, m_type, "Get RunID: runID=%u", m_runID );
-
-}
-
-/// begin-of-event callback
-void Geant4EventSeed::beginEvent(const G4Event* evt) {
-
-  Geant4Random *rndm = Geant4Random::instance();
-
+/// Reseed the random engine of the calling thread from (initial seed, event ID, run ID)
+void Geant4EventSeed::operator()(G4Event* evt) {
+  // The engine Geant4 uses in this thread. In multi-threaded mode every worker has its own
+  // engine; G4WorkerRunManager has already reseeded it for this event from the master's seed
+  // queue, keyed on the Geant4 event ID it handed out. The input readers that run before this
+  // action renumber the event to its index in the input file, so the stream is set here, from
+  // the final event ID, before any generator action draws a random number.
+  CLHEP::HepRandomEngine* engine = CLHEP::HepRandom::getTheEngine();
+  const G4Run* run = G4RunManager::GetRunManager()->GetCurrentRun();
+  unsigned int runID   = run ? run->GetRunID() : 0;
   unsigned int eventID = evt->GetEventID();
-  unsigned int newSeed = hash( m_initialSeed, eventID, m_runID );
+  unsigned int initialSeed = (unsigned int) m_initialSeed;
+  unsigned int newSeed = hash( initialSeed, eventID, runID );
 
   dd4hep::printout( dd4hep::INFO, m_type,
-		    "At beginEvent: eventID=%u, runID=%u initialSeed=%u, newSeed=%u" ,
-		    evt->GetEventID(),  m_runID, m_initialSeed, newSeed );
+		    "At generation: eventID=%u, runID=%u initialSeed=%u, newSeed=%u" ,
+		    eventID, runID, initialSeed, newSeed );
 
-  rndm->setSeed( newSeed );
+  engine->setSeed( newSeed, 0 );
 
   if ( dd4hep::printLevel() <= dd4hep::DEBUG ) {
-    rndm->showStatus();
+    engine->showStatus();
   }
-
 }
 
 DECLARE_GEANT4ACTION(Geant4EventSeed)
