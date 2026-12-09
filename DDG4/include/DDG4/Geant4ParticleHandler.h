@@ -122,6 +122,8 @@ namespace dd4hep {
       /// Map with stored MC Particles that were suspended by the stepping action
       ParticleMap       m_suspendedPM;
       bool              m_haveSuspended = false;
+      /// A track of this event ended with a status after which Geant4 can resume it
+      bool              m_haveResumable = false;
       /// Map associating the G4Track identifiers with identifiers of existing MCParticles
       TrackEquivalents  m_equivalentTracks;
 
