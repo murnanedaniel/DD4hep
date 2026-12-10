@@ -26,6 +26,7 @@ class G4VProcess;
 // C/C++ include files
 #include <set>
 #include <map>
+#include <limits>
 #include <vector>
 #include <memory>
 
@@ -343,6 +344,14 @@ namespace dd4hep {
       ParticleMap particleMap; //! not persistent
       /// Map associating the G4Track identifiers with identifiers of existing MCParticles
       TrackEquivalents equivalentTracks;
+      /// Entry of the array of track equivalents for a track without an equivalent particle. Reserved: not a valid identifier
+      static constexpr int NO_EQUIVALENT = std::numeric_limits<int>::min();
+
+    private:
+      /// The content of equivalentTracks for the track identifiers from 0, as an array for particleID().
+      /// Only filled by the second form of adopt. Later changes of equivalentTracks are not seen by it, so an object
+      /// which is filled again in another way has to be cleared first.
+      std::vector<int> equivalentIDs; //! not persistent
 
     public:
       /// Default constructor
@@ -357,6 +366,9 @@ namespace dd4hep {
       void clear();
       /// Adopt particle maps
       void adopt(ParticleMap& pm, TrackEquivalents& equiv);
+      /// Adopt particle maps, with the track equivalents in two parts: an array indexed by the G4Track identifier
+      /// with NO_EQUIVALENT for tracks without an equivalent particle, and a map for all identifiers outside the array
+      void adopt(ParticleMap& pm, std::vector<int>& equiv, TrackEquivalents& others);
       /// Access the particle map
       const ParticleMap& particles() const  {  return particleMap; }
       /// Access the map of track equivalents

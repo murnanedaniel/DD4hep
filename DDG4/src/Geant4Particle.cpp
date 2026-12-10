@@ -485,6 +485,7 @@ void Geant4ParticleMap::clear()    {
   detail::releaseObjects(particleMap);
   particleMap.clear();
   equivalentTracks.clear();
+  equivalentIDs.clear();
 }
 
 /// Dump content
@@ -528,6 +529,19 @@ void Geant4ParticleMap::adopt(ParticleMap& pm, TrackEquivalents& equiv)    {
   //dump();
 }
 
+/// Adopt particle maps, with the track equivalents as an array and a map for the identifiers outside the array
+void Geant4ParticleMap::adopt(ParticleMap& pm, std::vector<int>& equiv, TrackEquivalents& others)    {
+  adopt(pm, others);
+  // Identifiers in ascending order, all in front of the first one above the array
+  const auto above = equivalentTracks.lower_bound(0);
+  for( std::size_t i = 0; i < equiv.size(); ++i )  {
+    if ( equiv[i] != NO_EQUIVALENT )
+      equivalentTracks.emplace_hint(above, int(i), equiv[i]);
+  }
+  equivalentIDs = std::move(equiv);
+  equiv.clear();
+}
+
 /// Check if the particle map was ever filled (ie. some particle handler was present)
   bool Geant4ParticleMap::isValid() const   {
   return !equivalentTracks.empty();
@@ -535,6 +549,8 @@ void Geant4ParticleMap::adopt(ParticleMap& pm, TrackEquivalents& equiv)    {
 
 /// Access the equivalent track id (shortcut to the usage of TrackEquivalents)
 int Geant4ParticleMap::particleID(int g4_id, bool) const   {
+  if ( g4_id >= 0 && std::size_t(g4_id) < equivalentIDs.size() && equivalentIDs[g4_id] != NO_EQUIVALENT )
+    return equivalentIDs[g4_id];
   TrackEquivalents::const_iterator iequiv = equivalentTracks.find(g4_id);
   if ( iequiv != equivalentTracks.end() ) return (*iequiv).second;
   printout(ERROR,"Geant4ParticleMap","+++ No Equivalent particle for track:%d."
