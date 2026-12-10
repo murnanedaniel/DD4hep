@@ -29,6 +29,10 @@
 #include <DDG4/Geant4GeneratorAction.h>
 #include <DDG4/Geant4MonteCarloTruth.h>
 
+// C/C++ include files
+#include <memory>
+#include <vector>
+
 // Forward declarations
 class G4Step;
 class G4Track;
@@ -117,14 +121,28 @@ namespace dd4hep {
       Geant4PrimaryMap* m_primaryMap;
       /// Local buffer about the 'current' G4Track
       Particle          m_currTrack;
-      /// Map with stored MC Particles
+      /// Final map of the MC Particles of the event, filled by rebaseSimulatedTracks
       ParticleMap       m_particleMap;
       /// Map with stored MC Particles that were suspended by the stepping action
       ParticleMap       m_suspendedPM;
       bool              m_haveSuspended = false;
-      /// Map associating the G4Track identifiers with identifiers of existing MCParticles
-      TrackEquivalents  m_equivalentTracks;
+      /// A track of this event ended with a status after which Geant4 can resume it
+      bool              m_haveResumable = false;
+      /// Stored particle and ancestor of every G4Track of the event, see the implementation
+      class TrackRecords;
+      /// Records of the tracks of the current event. The memory is kept for the next event.
+      std::unique_ptr<TrackRecords> m_tracks;
+      /// G4Track identifiers of the stored particles in ascending order, see collectStoredTracks
+      std::vector<int>  m_storedTracks;
+      /// Identifiers of the equivalent MCParticles after rebaseSimulatedTracks, indexed by the G4Track identifier
+      std::vector<int>  m_equivalentIDs;
+      /// The same for the G4Track identifiers outside the array
+      TrackEquivalents  m_equivalentOthers;
 
+      /// Fill the list of the tracks with a stored particle
+      void collectStoredTracks();
+      /// Identifier of the equivalent MCParticle of a track after rebaseSimulatedTracks or NO_EQUIVALENT
+      int equivalentParticle(int g4_id)  const;
       /// Recombine particles and associate the to parents with cleanup
       int recombineParents();
       /// Clear particle maps
